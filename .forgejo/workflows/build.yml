@@ -26,10 +26,11 @@ jobs:
           fetch-depth: 0
           path: rpm-ostree
 
-      - uses: https://forge.in.quineglobal.com/quine-global/mirror-actions-checkout@v4
-        with:
-          repository: quine-global/quine-linux
-          path: quine-linux
+      # quine-linux's build scripts. Cloned without logging in (it's public):
+      # this job's token only reaches this repo, so the checkout action
+      # can't read it.
+      - name: Get quine-linux
+        run: git clone --quiet --depth 1 https://forge.in.quineglobal.com/quine-global/quine-linux.git quine-linux
 
       # In the image quine-linux builds from, as its rpm-ostree-builder stage.
       - name: Build

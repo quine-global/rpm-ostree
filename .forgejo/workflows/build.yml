@@ -1,11 +1,12 @@
 name: RPM build
 
-# Our fork's own CI (upstream's .github/workflows don't run here: with this
-# directory, the forge ignores them). Builds rpm-ostree the way Quine Linux's
-# image does, with quine-linux's own rpm-ostree/build.sh: Fedora's source RPM
-# of the version the image ships, plus this branch's commits that upstream's
-# main lacks. So a commit that stops applying to Fedora's release, or
-# doesn't build there, fails here and not in the image build.
+# Our fork's own CI (upstream's CI doesn't run here: with this directory, the
+# forge ignores .github/workflows, and KDE's .gitlab-ci.yml means nothing to
+# it). Builds rpm-ostree the way Quine Linux's image does, with quine-linux's
+# forks/build.sh: Fedora's source RPM of its newest rpm-ostree, plus this branch's
+# commits that main (from quine-global/mirror-coreos-rpm-ostree) lacks. So a commit that
+# stops applying to Fedora's release, or doesn't build there, fails here and
+# not in the image build.
 on:
   push:
     branches: [main]
@@ -20,11 +21,11 @@ jobs:
   rpm:
     runs-on: runner-x86-linux
     steps:
-      # Full history: build.sh compares it with upstream's main.
+      # Full history: build.sh compares it with the base.
       - uses: https://forge.in.quineglobal.com/quine-global/mirror-actions-checkout@v4
         with:
           fetch-depth: 0
-          path: rpm-ostree
+          path: fork
 
       # quine-linux's build scripts. Cloned without logging in (it's public):
       # this job's token only reaches this repo, so the checkout action
@@ -32,16 +33,19 @@ jobs:
       - name: Get quine-linux
         run: git clone --quiet --depth 1 https://forge.in.quineglobal.com/quine-global/quine-linux.git quine-linux
 
-      # In the image quine-linux builds from, as its rpm-ostree-builder stage.
+      # In the image quine-linux builds from, upgraded to Fedora's newest
+      # rpm-ostree as its `updated` stage would be.
       - name: Build
         run: |
           set -euo pipefail
           podman run --rm \
-            -v "$PWD/rpm-ostree":/src -v "$PWD/quine-linux":/quine-linux:ro \
-            -e RPM_OSTREE_SRC=/src \
+            -v "$PWD/fork":/src -v "$PWD/quine-linux":/quine-linux:ro \
+            -e FORK_SRC=/src \
             forge.in.quineglobal.com/quine-global/aurora:stable \
             bash -c 'set -e
-              cp -r /quine-linux/rpm-ostree /tmp/rpm-ostree
-              cp /quine-linux/xdg-desktop-portal/build.sh /tmp/rpm-ostree/rebuild.sh
-              /tmp/rpm-ostree/build.sh
+              dnf upgrade -y --refresh rpm-ostree
+              mkdir /tmp/forks
+              cp /quine-linux/forks/build.sh /tmp/forks/
+              cp /quine-linux/xdg-desktop-portal/build.sh /tmp/forks/rebuild.sh
+              /tmp/forks/build.sh rpm-ostree rpm-ostree mirror-coreos-rpm-ostree "main" "main"
               rpm -qp /out/*.rpm'
